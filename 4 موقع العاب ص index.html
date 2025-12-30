@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>موقع الألعاب النهائي مع حفظ النقاط</title>
+<style>
+body {
+    font-family: Arial, sans-serif;
+    background: linear-gradient(to bottom, #a0e9ff, #fff);
+    margin: 0;
+    padding: 0;
+    text-align: center;
+    overflow-x: hidden;
+}
+h1 { color: #333; margin-top: 20px; }
+.container {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 20px;
+    margin: 20px;
+}
+.game {
+    background: white;
+    padding: 20px;
+    border-radius: 15px;
+    width: 320px;
+    box-shadow: 0 8px 20px rgba(0,0,0,0.2);
+    transition: transform 0.2s;
+}
+.game:hover { transform: scale(1.03); }
+button { padding: 10px 20px; margin-top: 10px; cursor: pointer; border-radius: 8px; border: none; background: #4caf50; color: white; font-weight: bold; }
+button:hover { background: #45a049; }
+input, select { padding: 5px; border-radius: 5px; }
+nav { margin-top: 20px; }
+nav button { margin: 0 5px; background: #2196f3; color: white; font-weight: bold; }
+nav button:hover { background: #1976d2; }
+canvas { border-radius: 10px; margin-top: 10px; background: #e0f7fa; }
+.timer { font-weight: bold; color: #f44336; }
+.scoreboard, .totalScoreboard, .levelBoard {
+    background: #ffeb3b;
+    padding: 10px;
+    border-radius: 10px;
+    margin-top: 15px;
+    font-weight: bold;
+    color: #333;
+}
+.confetti {
+    position: fixed;
+    width: 10px;
+    height: 10px;
+    pointer-events: none;
+    top: 0;
+    left: 50%;
+    opacity: 0.8;
+    z-index: 9999;
+    animation: fall 2s linear forwards;
+}
+@keyframes fall {
+    0% { transform: translateY(0px) rotate(0deg); }
+    100% { transform: translateY(500px) rotate(360deg); opacity:0; }
+}
+#characterSelection {
+    position: fixed;
+    top:0; left:0; right:0; bottom:0;
+    background: rgba(0,0,0,0.7);
+    display:flex; flex-direction:column;
+    justify-content:center; align-items:center;
+    z-index: 10000;
+}
+#characterSelection div {
+    background: white; padding: 30px; border-radius: 15px; text-align:center;
+}
+</style>
+</head>
+<body>
+
+<div id="characterSelection">
+    <div>
+        <h2>اختر اسمك ولون شخصيتك</h2>
+        <input type="text" id="playerName" placeholder="اسمك">
+        <select id="playerColor">
+            <option value="#f44336">أحمر</option>
+            <option value="#4caf50">أخضر</option>
+            <option value="#2196f3">أزرق</option>
+            <option value="#ff9800">برتقالي</option>
+            <option value="#9c27b0">بنفسجي</option>
+        </select>
+        <br><br>
+        <button onclick="startGame()">ابدأ اللعب 🎮</button>
+    </div>
+</div>
+
+<h1>موقع الألعاب النهائي - 25 لعبة</h1>
+
+<div class="container" id="gameContainer"></div>
+
+<div class="scoreboard">مجموع نقاط الصفحة: <span id="pageScore">0</span></div>
+<div class="totalScoreboard">النقاط الإجمالية لكل الصفحات: <span id="totalScore">0</span></div>
+<div class="levelBoard">تقييمك: <span id="level">مبتدئ 🎯</span></div>
+
+<nav>
+    <button onclick="prevPage()">السابق</button>
+    <span id="pageNumber">1</span>/5
+    <button onclick="nextPage()">التالي</button>
+</nav>
+
+<audio id="clickSound" src="https://www.soundjay.com/buttons/sounds/button-16.mp3"></audio>
+<audio id="successSound" src="https://www.soundjay.com/buttons/sounds/button-3.mp3"></audio>
+<audio id="errorSound" src="https://www.soundjay.com/buttons/sounds/button-10.mp3"></audio>
+<audio id="celebrateSound" src="https://www.soundjay.com/human/sounds/applause-8.mp3"></audio>
+
+<script>
+let player = {name:'لاعب', color:'#f44336'};
+let celebrated = false;
+let playerScores = {}; // لتخزين النقاط حسب اللاعب
+
+function startGame(){
+    let nameInput = document.getElementById('playerName').value.trim();
+    let colorInput = document.getElementById('playerColor').value;
+    if(nameInput!=='') player.name = nameInput;
+    player.color = colorInput;
+    document.getElementById('characterSelection').style.display='none';
+    loadScores(); // تحميل النقاط من localStorage
+    showPage(currentPage);
+}
+
+// تحميل النقاط من localStorage
+function loadScores(){
+    let saved = localStorage.getItem('gamePlayers');
+    if(saved) playerScores = JSON.parse(saved);
+    if(!playerScores[player.name]) {
+        playerScores[player.name] = {pagePoints: Array(5).fill(0), totalPoints: 0};
+    }
+}
+
+// حفظ النقاط في localStorage
+function saveScores(){
+    playerScores[player.name].totalPoints = parseInt(document.getElementById('totalScore').innerText);
+    localStorage.setItem('gamePlayers', JSON.stringify(playerScores));
+}
+
+// إنشاء الألعاب
+const games = [];
+for(let page=1; page<=5; page++){
+    let startNum = (page-1)*5+1;
+    for(let i=0; i<5; i++){
+        let gameType = i % 5;
+        let gameHTML = '';
+        switch(gameType){
+            case 0:
+                gameHTML = `<div class="game">
+                <h3>لعبة الكرة المتحركة ${startNum+i}</h3>
+                <canvas id="ballCanvas${startNum+i}" width="280" height="200"></canvas>
+                <p>اضغط على الكرة للحصول على نقاط! شخصية: <span style="color:${player.color}">${player.name}</span></p>
+                <p>النقاط: <span id="score${startNum+i}">0</span></p>
+                <p class="timer">الوقت المتبقي: <span id="time${startNum+i}">30</span> ثواني</p>
+                </div>`;
+                break;
+            case 1:
+                let answer1 = Math.floor(Math.random()*10)+1;
+                gameHTML = `<div class="game">
+                <h3>لعبة تخمين الرقم ${startNum+i}</h3>
+                <p>اختر رقم من 1 إلى 10: شخصية: <span style="color:${player.color}">${player.name}</span></p>
+                <input type="number" id="guess${startNum+i}">
+                <button onclick="checkGuess(${startNum+i}, ${answer1})">تخمين</button>
+                <p id="result${startNum+i}"></p>
+                <p class="timer">الوقت المتبقي: <span id="time${startNum+i}">20</span> ثواني</p>
+                </div>`;
+                break;
+            case 2:
+                let memNum = Math.floor(Math.random()*900+100);
+                gameHTML = `<div class="game">
+                <h3>لعبة الذاكرة ${startNum+i}</h3>
+                <p>احفظ الرقم: ${memNum} شخصية: <span style="color:${player.color}">${player.name}</span></p>
+                <input type="text" id="mem${startNum+i}">
+                <button onclick="checkMemory(${startNum+i}, '${memNum}')">تحقق</button>
+                <p id="memResult${startNum+i}"></p>
+                <p class="timer">الوقت المتبقي: <span id="time${startNum+i}">20</span> ثواني</p>
+                </div>`;
+                break;
+            case 3:
+                gameHTML = `<div class="game">
+                <h3>لعبة رسم سريع ${startNum+i}</h3>
+                <canvas id="drawCanvas${startNum+i}" width="280" height="200" style="border:1px solid #000;"></canvas>
+                <p>ارسم ما تريد! شخصية: <span style="color:${player.color}">${player.name}</span></p>
+                <p class="timer">الوقت المتبقي: <span id="time${startNum+i}">30</span> ثواني</p>
+                </div>`;
+                break;
+            case 4:
+                let a = Math.floor(Math.random()*10)+1;
+                let b = Math.floor(Math.random()*10)+1;
+                gameHTML = `<div class="game">
+                <h3>لعبة حساب سريع ${startNum+i}</h3>
+                <p>${a} + ${b} = ? شخصية: <span style="color:${player.color}">${player.name}</span></p>
+                <input type="number" id="math${startNum+i}">
+                <button onclick="checkMath(${startNum+i}, ${a+b})">تحقق</button>
+                <p id="mathResult${startNum+i}"></p>
+                <p class="timer">الوقت المتبقي: <span id="time${startNum+i}">20</span> ثواني</p>
+                </div>`;
+                break;
+        }
+        games.push(gameHTML);
+    }
+}
+
+let currentPage = 1;
+
+function showPage(page){
+    const container = document.getElementById('gameContainer');
+    container.innerHTML = '';
+    let start = (page-1)*5;
+    let end = start+5;
+    for(let i=start; i<end; i++){
+        if(games[i]) container.innerHTML += games[i];
+    }
+    document.getElementById('pageNumber').innerText = page;
+    loadPageScores();
+    initBallGames();
+    initDrawGames();
+    initTimers();
+}
+
+function prevPage(){ if(currentPage>1) currentPage--; showPage(currentPage);}
+function nextPage(){ if(currentPage<5) currentPage++; showPage(currentPage);}
+
+// تحميل نقاط الصفحة الحالية
+function loadPageScores(){
+    let pageIndex = currentPage-1;
+    for(let i=0;i<5;i++){
+        let scoreEl = document.getElementById(`score${pageIndex*5+i+1}`);
+        if(scoreEl) scoreEl.innerText = playerScores[player.name].pagePoints[pageIndex];
+    }
+    updatePageScore();
+}
+
+// دوال الألعاب: checkGuess, checkMemory, checkMath مع حفظ النقاط
+const clickSound = document.getElementById('clickSound');
+const successSound = document.getElementById('successSound');
+const errorSound = document.getElementById('errorSound');
+const celebrateSound = document.getElementById('celebrateSound');
+
+function checkGuess(num, answer){
+    let user = document.getElementById(`guess${num}`).value;
+    let result = document.getElementById(`result${num}`);
+    if(parseInt(user)===answer){ 
+        result.innerText="صحيح! 🎉"; successSound.play();
+        addPoint(num);
+    } else { 
+        result.innerText="خطأ! حاول مرة أخرى"; errorSound.play();
+    }
+}
+function checkMemory(num, correct){
+    let user = document.getElementById(`mem${num}`).value;
+    let result = document.getElementById(`memResult${num}`);
+    if(user===correct){ result.innerText="صحيح! 👍"; successSound.play(); addPoint(num);}
+    else{ result.innerText="خطأ! 😢"; errorSound.play();}
+}
+function checkMath(num, answer){
+    let user = document.getElementById(`math${num}`).value;
+    let result = document.getElementById(`mathResult${num}`);
+    if(parseInt(user)===answer){ result.innerText="صحيح! ✅"; successSound.play(); addPoint(num);}
+    else{ result.innerText="خطأ! ❌"; errorSound.play();}
+}
+
+function addPoint(num){
+    let scoreEl = document.getElementById(`score${num}`);
+    scoreEl.innerText = parseInt(scoreEl.innerText)+1;
+    let pageIndex = currentPage-1;
+    playerScores[player.name].pagePoints[pageIndex] = parseInt(scoreEl.innerText);
+    updatePageScore();
+    saveScores();
+}
+
+function updatePageScore(){
+    let pageIndex = currentPage-1;
+    let total = playerScores[player.name].pagePoints[pageIndex];
+    document.getElementById('pageScore').innerText = total;
+    updateTotalScore();
+}
+
+function updateTotalScore(){
+    let total = playerScores[player.name].pagePoints.reduce((a,b)=>a+b,0);
+    document.getElementById('totalScore').innerText = total;
+    updateLevel(total);
+}
+
+function updateLevel(total){
+    let levelText = '';
+    if(total<20) levelText = 'مبتدئ 🎯';
+    else if(total<=40) levelText = 'متوسط 🚀';
+    else { 
+        levelText = 'محترف 🏆';
+        if(!celebrated){ 
+            launchConfetti(); 
+            celebrateSound.play();
+            celebrated = true;
+        }
+    }
+    document.getElementById('level').innerText = levelText;
+}
+
+function launchConfetti(){
+    for(let i=0;i<100;i++){
+        let confetti = document.createElement('div');
+        confetti.className = 'confetti';
+        confetti.style.backgroundColor = `hsl(${Math.random()*360},100%,50%)`;
+        confetti.style.left = Math.random()*window.innerWidth + 'px';
+        document.body.appendChild(confetti);
+        setTimeout(()=>{ confetti.remove(); },2000);
+    }
+}
+
+// بقية وظائف initBallGames, initDrawGames, initTimers كما في النسخة السابقة
+
+function initBallGames(){
+    for(let n=1;n<=25;n++){
+        let canvas = document.getElementById(`ballCanvas${n}`);
+        if(!canvas) continue;
+        let ctx = canvas.getContext('2d');
+        let ball = {x:50,y:50,r:20,vx:2+Math.random()*2,vy:2+Math.random()*2};
+        let scoreEl = document.getElementById(`score${n}`);
+        canvas.addEventListener('click', function(e){
+            let rect = canvas.getBoundingClientRect();
+            let mx = e.clientX - rect.left;
+            let my = e.clientY - rect.top;
+            if(Math.hypot(mx-ball.x,my-ball.y)<ball.r){
+                scoreEl.innerText = parseInt(scoreEl.innerText)+1;
+                let pageIndex = currentPage-1;
+                playerScores[player.name].pagePoints[pageIndex] = parseInt(scoreEl.innerText);
+                saveScores();
+                ball.x = Math.random()*(canvas.width-40)+20;
+                ball.y = Math.random()*(canvas.height-40)+20;
+                ball.vx*=1.05; ball.vy*=1.05;
+                clickSound.play();
+                updatePageScore();
+            }
+        });
+        function animate(){
+            ctx.clearRect(0,0,canvas.width,canvas.height);
+            ball.x += ball.vx;
+            ball.y += ball.vy;
+            if(ball.x<ball.r||ball.x>canvas.width-ball.r) ball.vx*=-1;
+            if(ball.y<ball.r||ball.y>canvas.height-ball.r) ball.vy*=-1;
+            ctx.beginPath();
+            ctx.arc(ball.x,ball.y,ball.r,0,Math.PI*2);
+            ctx.fillStyle = player.color;
+            ctx.fill();
+            ctx.closePath();
+            requestAnimationFrame(animate);
+        }
+        animate();
+    }
+}
+
+function initDrawGames(){
+    for(let n=1;n<=25;n++){
+        let canvas = document.getElementById(`drawCanvas${n}`);
+        if(!canvas) continue;
+        let ctx = canvas.getContext('2d');
+        let drawing=false;
+        canvas.onmousedown = ()=>drawing=true;
+        canvas.onmouseup = ()=>{drawing=false; ctx.beginPath();};
+        canvas.onmousemove = (e)=>{
+            if(!drawing) return;
+            let rect = canvas.getBoundingClientRect();
+            ctx.lineWidth = 3;
+            ctx.lineCap = 'round';
+            ctx.strokeStyle = player.color;
+            ctx.lineTo(e.clientX-rect.left,e.clientY-rect.top);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(e.clientX-rect.left,e.clientY-rect.top);
+        }
+        canvas.onmouseleave = ()=>ctx.beginPath();
+    }
+}
+
+function initTimers(){
+    for(let n=1;n<=25;n++){
+        let timeEl = document.getElementById(`time${n}`);
+        if(!timeEl) continue;
+        let timeLeft = parseInt(timeEl.innerText);
+        clearInterval(timeEl.interval);
+        timeEl.interval = setInterval(()=>{
+            if(timeLeft>0){ timeLeft--; timeEl.innerText=timeLeft;}
+            else clearInterval(timeEl.interval);
+        },1000);
+    }
+}
+</script>
+
+</body>
+</html>
